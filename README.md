@@ -108,20 +108,7 @@ choice; no server-side code here enforces anything.
 Every resource gets the AIP-131..135 standard methods plus AIP-164 undelete,
 so each one shares the same lifecycle:
 
-```mermaid
-stateDiagram-v2
-    direction LR
-    [*] --> Live: Create
-    Live --> Live: Update
-    Live --> Deleted: Delete
-    Deleted --> Live: Undelete
-    Deleted --> [*]: expire_time reached
-
-    note right of Deleted
-        still addressable by Get
-        hidden from List unless show_deleted
-    end note
-```
+<p align="center"><img src="docs/assets/lifecycle.svg" alt="A resource is created Live and can be updated; Delete soft-deletes it, Undelete brings it back, and it is purged when expire_time is reached." width="900"></p>
 
 A delete is soft: the resource keeps its name and its data, gains a
 `delete_time`, and is purged only at `expire_time`. That window is what makes
