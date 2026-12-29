@@ -18,6 +18,7 @@ older one is the secondary run, and it is not going away.
 | Calendar | [RFC 8984](https://www.rfc-editor.org/rfc/rfc8984.html) JSCalendar | [RFC 5545](https://www.rfc-editor.org/rfc/rfc5545.html) iCalendar | draft only | **deferred** |
 | Scheduling | none published | [RFC 5546](https://www.rfc-editor.org/rfc/rfc5546.html) iTIP | — | legacy only |
 | Measurement | [RFC 8428](https://www.rfc-editor.org/rfc/rfc8428.html) SenML, +9100, +8798 | none defined | — | build |
+| Firmware update | [RFC 9124](https://www.rfc-editor.org/rfc/rfc9124.html) manifest information model | none defined | CBOR format is a draft | build the model, **defer the format** |
 
 ```mermaid
 flowchart TD

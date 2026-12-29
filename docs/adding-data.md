@@ -105,6 +105,7 @@ into every package. Adopted so far:
 | `LatLng` | `Event.position`, `GEO` §3.8.1.6 | fits iCalendar's `lat;lon` exactly; vCard's §6.5.2 is a `geo:` URI and needs parsing first -- still queued there |
 | `Interval` | `ExpandEventRequest.window`, `QueryFreeBusyRequest.window` | a request-scoped time window, not a resource field -- rejected for `Event` itself, see below |
 | `Fraction` | `Unit.scale`, `Unit.offset`, RFC 8798 §3 | the registry defines both as **rational numbers** and writes half of them as fractions -- 1/1000, 1/3600000. A double holds none of those exactly, and a unit conversion wrong in the last bits is worse than one obviously wrong |
+| `LocalizedText` | `Manifest.descriptions`, RFC 9124 §3.17 | text for people with a BCP 47 tag, and no other parameter to lose, which is what ruled it out for vCard below |
 
 | Type | For | Why not |
 |---|---|---|

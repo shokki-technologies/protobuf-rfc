@@ -1,0 +1,105 @@
+// Copyright 2026 The Protobuf Project authors.
+// SPDX-License-Identifier: Apache-2.0
+
+syntax = "proto3";
+
+package protobuf.rfc9124.manifest.v1;
+
+import "buf/validate/validate.proto";
+import "google/api/field_behavior.proto";
+import "google/api/field_info.proto";
+import "google/api/resource.proto";
+import "google/protobuf/timestamp.proto";
+import "protobuf/rfc9124/manifest/v1/envelope.proto";
+import "protobuf/rfc9124/manifest/v1/manifest.proto";
+import "protobuf/rfc9124/manifest/v1/types.proto";
+
+option java_multiple_files = true;
+option java_outer_classname = "SignedManifestProto";
+option java_package = "io.github.theprotobufproject.protobuf.rfc9124.manifest.v1";
+
+// SignedManifest is a manifest as a firmware server keeps it: the envelope a
+// device is given, and what the server adds to find it again.
+//
+// The firmware server is the role of RFC 9019 section 2.3
+// <https://www.rfc-editor.org/rfc/rfc9019.html#section-2.3> that stores
+// manifests and images and hands them to devices. It is not trusted: the device
+// verifies the envelope itself, so a compromised server can withhold an update
+// but not forge one.
+//
+// **Immutable once published.** Changing the manifest bytes breaks every
+// signature on them. A correction is a new SignedManifest with a higher
+// sequence number, which is also the only thing devices accept as newer,
+// section 3.2 <https://www.rfc-editor.org/rfc/rfc9124.html#section-3.2>.
+// Another party's signature is likewise published as a new resource, holding
+// the same manifest bytes.
+//
+// Reference: RFC 9124 "A Manifest Information Model for Firmware Updates in
+// Internet of Things (IoT) Devices", section 3.15.
+// https://www.rfc-editor.org/rfc/rfc9124.html#section-3.15
+message SignedManifest {
+  option (google.api.resource) = {
+    type: "the-protobuf-project.org/SignedManifest"
+    pattern: "signedManifests/{signed_manifest}"
+    singular: "signedManifest"
+    plural: "signedManifests"
+  };
+  option (buf.validate.message).cel = {
+    id: "signed_manifest.needs_signature"
+    message: "a published manifest needs a signature (RFC 9124 section 3.15)"
+    expression: "this.envelope.signatures.size() > 0"
+  };
+
+  // Resource name, "signedManifests/{signed_manifest}".
+  string name = 1 [
+    (google.api.field_behavior) = IDENTIFIER,
+    (buf.validate.field).string.pattern = "^signedManifests/[^/]+$",
+    (buf.validate.field).ignore = IGNORE_IF_ZERO_VALUE
+  ];
+
+  // Server-assigned unique id.
+  string uid = 2 [
+    (google.api.field_behavior) = OUTPUT_ONLY,
+    (google.api.field_info).format = UUID4,
+    (buf.validate.field).string.uuid = true,
+    (buf.validate.field).ignore = IGNORE_IF_ZERO_VALUE
+  ];
+
+  // What a device receives. The server stores and returns `envelope.manifest`
+  // byte for byte.
+  ManifestEnvelope envelope = 3 [
+    (google.api.field_behavior) = REQUIRED,
+    (google.api.field_behavior) = IMMUTABLE,
+    (buf.validate.field).required = true
+  ];
+
+  // `envelope.manifest` parsed by the server, so that List can filter on it and
+  // a person can read it.
+  //
+  // **Never install from this.** Nothing signs it, and serialising it again
+  // need not give the signed bytes.
+  Manifest manifest = 4 [(google.api.field_behavior) = OUTPUT_ONLY];
+
+  // SHA-256 of `envelope.manifest`, the value a Dependency elsewhere may name
+  // this manifest by.
+  Digest manifest_digest = 5 [(google.api.field_behavior) = OUTPUT_ONLY];
+
+  // When the manifest was published.
+  google.protobuf.Timestamp create_time = 6 [(google.api.field_behavior) = OUTPUT_ONLY];
+
+  // When the resource last changed. Only a delete or an undelete does that.
+  google.protobuf.Timestamp update_time = 7 [(google.api.field_behavior) = OUTPUT_ONLY];
+
+  // Weak validator, AIP-154 <https://aip.dev/154>.
+  string etag = 8 [(google.api.field_behavior) = OUTPUT_ONLY];
+
+  // When the manifest was withdrawn, unset while it is live. AIP-164
+  // <https://aip.dev/164>.
+  google.protobuf.Timestamp delete_time = 9 [(google.api.field_behavior) = OUTPUT_ONLY];
+
+  // When a withdrawn manifest is purged for good, AIP-148
+  // <https://aip.dev/148>. Other resources here call this `expire_time`, which
+  // beside `Manifest.expire_time` would read as the end of the manifest's
+  // validity.
+  google.protobuf.Timestamp purge_time = 10 [(google.api.field_behavior) = OUTPUT_ONLY];
+}

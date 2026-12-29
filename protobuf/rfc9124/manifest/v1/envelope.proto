@@ -1,0 +1,216 @@
+// Copyright 2026 The Protobuf Project authors.
+// SPDX-License-Identifier: Apache-2.0
+
+syntax = "proto3";
+
+package protobuf.rfc9124.manifest.v1;
+
+import "buf/validate/validate.proto";
+import "google/api/field_behavior.proto";
+import "protobuf/rfc9124/manifest/v1/types.proto";
+
+option java_multiple_files = true;
+option java_outer_classname = "EnvelopeProto";
+option java_package = "io.github.theprotobufproject.protobuf.rfc9124.manifest.v1";
+
+// ManifestEnvelope carries one manifest with everything that has to travel
+// beside it: the signatures of section 3.15
+// <https://www.rfc-editor.org/rfc/rfc9124.html#section-3.15>, the delegation
+// chains of section 3.25
+// <https://www.rfc-editor.org/rfc/rfc9124.html#section-3.25>, and any small
+// payload of section 3.24
+// <https://www.rfc-editor.org/rfc/rfc9124.html#section-3.24>.
+//
+// **The manifest is bytes here, not a Manifest message, and that is the point
+// of this type.** A signature covers bytes. Protobuf has no canonical encoding
+// -- two correct serialisers, or two versions of one, may write the same
+// message differently
+// <https://protobuf.dev/programming-guides/serialization-not-canonical/> -- so
+// a signature over a Manifest that is parsed and serialised again on the way
+// can fail on an honest manifest. The signer serialises once and signs that
+// byte string; everyone after that stores and forwards it untouched.
+//
+// A recipient works in this order: authenticate the delegation chains, verify
+// the signatures over `manifest` as received, and only then parse those same
+// bytes as a Manifest. It keeps the verified bytes where nothing can change
+// them until the update is done, section 4.3.21
+// <https://www.rfc-editor.org/rfc/rfc9124.html#section-4.3.21>.
+//
+// Everything outside `manifest` is unsigned. That is deliberate for all three
+// fields: a signature cannot cover itself, a chain is needed before the
+// signature can be checked, and a payload is covered by the digest the manifest
+// holds. Nothing else belongs in this message, because an attacker can rewrite
+// it.
+//
+// This is protobuf, and only a reader of this schema understands it. The CBOR
+// format for SUIT manifests is a separate document, still a draft; see
+// `docs/decisions-firmware.md`.
+//
+// Reference: RFC 9124 "A Manifest Information Model for Firmware Updates in
+// Internet of Things (IoT) Devices", section 3.
+// https://www.rfc-editor.org/rfc/rfc9124.html#section-3
+message ManifestEnvelope {
+  // One serialised Manifest, exactly as its author signed it. Never parse and
+  // re-serialise it to forward it.
+  bytes manifest = 1 [
+    (google.api.field_behavior) = REQUIRED,
+    (buf.validate.field).bytes.min_len = 1
+  ];
+
+  // Signatures or MACs over `manifest`, section 3.15
+  // <https://www.rfc-editor.org/rfc/rfc9124.html#section-3.15>. That section
+  // makes the element REQUIRED for every manifest that is not a dependency of
+  // another, and says a dependency should carry one too, so only a dependency
+  // may have an empty list.
+  //
+  // Repeated because section 4.3.11
+  // <https://www.rfc-editor.org/rfc/rfc9124.html#section-4.3.11> lets a device
+  // demand proof from several parties -- say the author of the firmware and the
+  // operator of the network. They all sign the same bytes, independently, in no
+  // order. How many are needed, and whose, is the device's policy and is not in
+  // the manifest.
+  repeated Signature signatures = 2 [(google.api.field_behavior) = OPTIONAL];
+
+  // Chains leading from a trust anchor the device holds to a key that signed,
+  // section 3.25 <https://www.rfc-editor.org/rfc/rfc9124.html#section-3.25>.
+  // OPTIONAL there. Without one, every signing key must already be on the
+  // device.
+  repeated DelegationChain delegation_chains = 3 [(google.api.field_behavior) = OPTIONAL];
+
+  // Payloads delivered in the same message, section 3.24
+  // <https://www.rfc-editor.org/rfc/rfc9124.html#section-3.24>. OPTIONAL there,
+  // and meant for small things: a key, a configuration.
+  //
+  // The RFC allows them inside the manifest or beside it. They are beside it
+  // here, so a device can verify the manifest without first holding the payload
+  // in memory; section 4.5.12
+  // <https://www.rfc-editor.org/rfc/rfc9124.html#section-4.5.12> describes that
+  // cost.
+  repeated IntegratedPayload integrated_payloads = 4 [(google.api.field_behavior) = OPTIONAL];
+}
+
+// Signature is one party's signature or MAC over ManifestEnvelope.manifest,
+// section 3.15 <https://www.rfc-editor.org/rfc/rfc9124.html#section-3.15>.
+//
+// It is what makes every other element worth reading. Without it anyone able to
+// reach the device can install their own firmware, section 4.2.9
+// <https://www.rfc-editor.org/rfc/rfc9124.html#section-4.2.9>, or alter a
+// manifest on its way, section 4.2.7
+// <https://www.rfc-editor.org/rfc/rfc9124.html#section-4.2.7>.
+//
+// The input to the algorithm is the `manifest` byte string and nothing else: no
+// prefix, no length, no other field of the envelope. Because there is no
+// prefix, a key that signs manifests must sign nothing else, or a signature
+// made for another purpose could be presented as one over a manifest.
+//
+// Reference: RFC 9124 "A Manifest Information Model for Firmware Updates in
+// Internet of Things (IoT) Devices", section 3.15.
+// https://www.rfc-editor.org/rfc/rfc9124.html#section-3.15
+message Signature {
+  // The algorithm, by its value in the IANA COSE Algorithms registry
+  // <https://www.iana.org/assignments/cose/cose.xhtml#algorithms>: -9 is ESP256
+  // (ECDSA on P-256 with SHA-256), -19 is Ed25519, 5 is HMAC with SHA-256. The
+  // value is encoded as that algorithm's own COSE specification says, so an
+  // ECDSA signature is r then s at fixed length. Only the numbers and encodings
+  // are borrowed; this is not a COSE structure.
+  //
+  // **Unsigned, so a claim and not a fact.** The device must already know which
+  // algorithm goes with each key it trusts, and refuse a signature naming
+  // another. Choosing the algorithm from this field alone would let an attacker
+  // choose it.
+  //
+  // Zero is reserved in the registry and means the field was left out.
+  int32 algorithm = 1 [
+    (google.api.field_behavior) = REQUIRED,
+    (buf.validate.field).int32 = {
+      not_in: [0]
+    }
+  ];
+
+  // Which key signed, in whatever form the signer and the device agreed on. A
+  // hint for finding the key, with the same standing as the `kid` parameter of
+  // RFC 9052 section 3.1
+  // <https://www.rfc-editor.org/rfc/rfc9052.html#section-3.1>: it is not unique
+  // by promise and proves nothing.
+  bytes key_id = 2 [(google.api.field_behavior) = OPTIONAL];
+
+  // The signature or MAC.
+  bytes value = 3 [
+    (google.api.field_behavior) = REQUIRED,
+    (buf.validate.field).bytes.min_len = 1
+  ];
+}
+
+// DelegationChain passes authority from a trust anchor to the key that signed
+// the manifest, section 3.25
+// <https://www.rfc-editor.org/rfc/rfc9124.html#section-3.25>.
+//
+// It lets the signing key change without touching the anchor on the device,
+// which is hard and risky to replace, section 4.3.18
+// <https://www.rfc-editor.org/rfc/rfc9124.html#section-4.3.18>. That limits how
+// long a stolen signing key is useful, section 4.2.16
+// <https://www.rfc-editor.org/rfc/rfc9124.html#section-4.2.16>.
+//
+// Reference: RFC 9124 "A Manifest Information Model for Firmware Updates in
+// Internet of Things (IoT) Devices", section 3.25.
+// https://www.rfc-editor.org/rfc/rfc9124.html#section-3.25
+message DelegationChain {
+  // The tokens, from the anchor outwards: the device's trust anchor
+  // authenticates the first, each one authenticates the next, and the last
+  // authenticates the manifest. Section 3.25
+  // <https://www.rfc-editor.org/rfc/rfc9124.html#section-3.25> fixes that logic
+  // and leaves the order of encoding open; this order is this schema's choice,
+  // so a device can drop each token once the next has been checked.
+  repeated DelegationToken tokens = 1 [
+    (google.api.field_behavior) = REQUIRED,
+    (buf.validate.field).repeated.min_items = 1
+  ];
+}
+
+// DelegationToken is one authorisation token of a chain, section 3.25
+// <https://www.rfc-editor.org/rfc/rfc9124.html#section-3.25>. It protects
+// itself, so nothing here signs it again.
+//
+// Reference: RFC 9124 "A Manifest Information Model for Firmware Updates in
+// Internet of Things (IoT) Devices", section 3.25.
+// https://www.rfc-editor.org/rfc/rfc9124.html#section-3.25
+message DelegationToken {
+  // The token's media type, e.g. "application/cwt" for the CBOR Web Token the
+  // RFC gives as its example, registered in RFC 8392 section 9.2
+  // <https://www.rfc-editor.org/rfc/rfc8392.html#section-9.2>.
+  string media_type = 1 [
+    (google.api.field_behavior) = REQUIRED,
+    (buf.validate.field).string.min_len = 1
+  ];
+
+  // The token exactly as issued. It has its own signature, so the rule for
+  // `ManifestEnvelope.manifest` holds for it too.
+  bytes token = 2 [
+    (google.api.field_behavior) = REQUIRED,
+    (buf.validate.field).bytes.min_len = 1
+  ];
+}
+
+// IntegratedPayload is a payload that travels with its manifest, section 3.24
+// <https://www.rfc-editor.org/rfc/rfc9124.html#section-3.24>.
+//
+// Reference: RFC 9124 "A Manifest Information Model for Firmware Updates in
+// Internet of Things (IoT) Devices", section 3.24.
+// https://www.rfc-editor.org/rfc/rfc9124.html#section-3.24
+message IntegratedPayload {
+  // Which payload this is: equal to one of `Payload.digests` in the manifest.
+  //
+  // For finding it only. The device hashes `data` itself and compares the
+  // result with the digest in the **signed** manifest, never with this copy.
+  Digest payload_digest = 1 [
+    (google.api.field_behavior) = REQUIRED,
+    (buf.validate.field).required = true
+  ];
+
+  // The payload, in the format and before the processing steps its manifest
+  // entry describes.
+  bytes data = 2 [
+    (google.api.field_behavior) = REQUIRED,
+    (buf.validate.field).bytes.min_len = 1
+  ];
+}

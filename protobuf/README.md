@@ -27,12 +27,13 @@ Every protobuf module under `protobuf/`. Each row links to that module's generat
 | Stream | `protobuf.rfc8428.stream.v1` | 1 | 14 | 0 | [README](rfc8428/stream/README.md) |
 | Unit | `protobuf.rfc8428.unit.v1` | 1 | 8 | 0 | [README](rfc8428/unit/README.md) |
 | Resource | `protobuf.rfc9073.resource.v1` | 1 | 9 | 0 | [README](rfc9073/resource/README.md) |
+| Manifest | `protobuf.rfc9124.manifest.v1` | 1 | 28 | 2 | [README](rfc9124/manifest/README.md) |
 | Card | `protobuf.rfc9553.card.v1` | 1 | 34 | 16 | [README](rfc9553/card/README.md) |
 | Interchange | `protobuf.shared.interchange.v1` | 1 | 10 | 0 | [README](shared/interchange/README.md) |
 | Project | `protobuf.shared.project.v1` | 1 | 8 | 1 | [README](shared/project/README.md) |
 | Search | `protobuf.shared.search.v1` | 1 | 3 | 0 | [README](shared/search/README.md) |
 | Sync | `protobuf.shared.sync.v1` | 1 | 3 | 1 | [README](shared/sync/README.md) |
-| **Total** | _23 modules_ | 25 | 281 | 45 | |
+| **Total** | _24 modules_ | 26 | 309 | 47 | |
 
 ## Dependency graph
 
@@ -58,6 +59,7 @@ graph LR
     protobuf_rfc8428_stream_v1["Stream<br/>protobuf.rfc8428.stream.v1"]
     protobuf_rfc8428_unit_v1["Unit<br/>protobuf.rfc8428.unit.v1"]
     protobuf_rfc9073_resource_v1["Resource<br/>protobuf.rfc9073.resource.v1"]
+    protobuf_rfc9124_manifest_v1["Manifest<br/>protobuf.rfc9124.manifest.v1"]
     protobuf_rfc9553_card_v1["Card<br/>protobuf.rfc9553.card.v1"]
     protobuf_shared_interchange_v1["Interchange<br/>protobuf.shared.interchange.v1"]
     protobuf_shared_project_v1["Project<br/>protobuf.shared.project.v1"]
