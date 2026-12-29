@@ -1,0 +1,173 @@
+// Copyright 2026 The Protobuf Project authors.
+// SPDX-License-Identifier: Apache-2.0
+
+syntax = "proto3";
+
+package protobuf.rfc9124.manifest.v1;
+
+import "buf/validate/validate.proto";
+import "google/api/field_behavior.proto";
+
+option java_multiple_files = true;
+option java_outer_classname = "TypesProto";
+option java_package = "io.github.theprotobufproject.protobuf.rfc9124.manifest.v1";
+
+// Digest is a hash of some bytes and the algorithm that made it, section 3.13
+// <https://www.rfc-editor.org/rfc/rfc9124.html#section-3.13>.
+//
+// Reference: RFC 9124 "A Manifest Information Model for Firmware Updates in
+// Internet of Things (IoT) Devices", section 3.13.
+// https://www.rfc-editor.org/rfc/rfc9124.html#section-3.13
+message Digest {
+  // The hash algorithm, by its value in the IANA COSE Algorithms registry
+  // <https://www.iana.org/assignments/cose/cose.xhtml#algorithms>: -16 is
+  // SHA-256, -43 SHA-384, -44 SHA-512, all from RFC 9054 section 3.2
+  // <https://www.rfc-editor.org/rfc/rfc9054.html#section-3.2>. That registry
+  // marks some hashes, SHA-1 among them, as fit for filtering only; they
+  // protect nothing here. Zero is reserved and means the field was left out.
+  int32 algorithm = 1 [
+    (google.api.field_behavior) = REQUIRED,
+    (buf.validate.field).int32 = {
+      not_in: [
+        0,
+        -14,
+        -15
+      ]
+    }
+  ];
+
+  // The digest, at the full length the algorithm defines.
+  bytes value = 2 [
+    (google.api.field_behavior) = REQUIRED,
+    (buf.validate.field).bytes.min_len = 1
+  ];
+}
+
+// DeviceClass names a set of devices that take the same firmware: a vendor,
+// section 3.3 <https://www.rfc-editor.org/rfc/rfc9124.html#section-3.3>, and a
+// class within that vendor, section 3.4
+// <https://www.rfc-editor.org/rfc/rfc9124.html#section-3.4>.
+//
+// Both are for equality only. They are not names and not proof of who the
+// vendor is; trust comes from the key that signed.
+//
+// Reference: RFC 9124 "A Manifest Information Model for Firmware Updates in
+// Internet of Things (IoT) Devices", section 3.4.
+// https://www.rfc-editor.org/rfc/rfc9124.html#section-3.4
+message DeviceClass {
+  option (buf.validate.message).cel = {
+    id: "device_class.class_needs_vendor"
+    message: "a class id is unique only within a vendor (RFC 9124 section 3.4)"
+    expression: "size(this.class_id) == 0 || size(this.vendor_id) > 0"
+  };
+
+  // The vendor, section 3.3
+  // <https://www.rfc-editor.org/rfc/rfc9124.html#section-3.3>. RECOMMENDED
+  // there. The 16 bytes of a UUID; the RFC suggests a version 5 UUID made from
+  // a domain name the vendor controls.
+  //
+  // Bytes of one length rather than a UUID string, because the RFC prefers
+  // fixed-size binary and warns against text.
+  bytes vendor_id = 1 [
+    (google.api.field_behavior) = OPTIONAL,
+    (buf.validate.field).bytes.len = 16,
+    (buf.validate.field).ignore = IGNORE_IF_ZERO_VALUE
+  ];
+
+  // The class, section 3.4
+  // <https://www.rfc-editor.org/rfc/rfc9124.html#section-3.4>. RECOMMENDED
+  // there. The 16 bytes of a UUID; the RFC suggests version 5 with the vendor
+  // id as namespace, over whatever decides compatibility: model, hardware
+  // revision, bootloader. Empty means every device of the vendor.
+  bytes class_id = 2 [
+    (google.api.field_behavior) = OPTIONAL,
+    (buf.validate.field).bytes.len = 16,
+    (buf.validate.field).ignore = IGNORE_IF_ZERO_VALUE
+  ];
+}
+
+// Version is a firmware version as numbers, most significant first: 1.4.2 is
+// [1, 4, 2].
+//
+// Section 3.6 <https://www.rfc-editor.org/rfc/rfc9124.html#section-3.6> speaks
+// of versions and defines no form for them, so this form and its order are this
+// schema's own. Compare number by number from the left, a missing one counting
+// as zero. Suffixes such as "-rc1" have no place in it, because their order is
+// a matter of convention.
+//
+// Reference: RFC 9124 "A Manifest Information Model for Firmware Updates in
+// Internet of Things (IoT) Devices", section 3.6.
+// https://www.rfc-editor.org/rfc/rfc9124.html#section-3.6
+message Version {
+  // The numbers.
+  repeated int64 segments = 1 [
+    (google.api.field_behavior) = REQUIRED,
+    (buf.validate.field).repeated = {
+      min_items: 1
+      items: {
+        int64: {gte: 0}
+      }
+    }
+  ];
+}
+
+// VersionRange is a span of versions, both ends included, section 3.6
+// <https://www.rfc-editor.org/rfc/rfc9124.html#section-3.6>. Section 4.5.8
+// <https://www.rfc-editor.org/rfc/rfc9124.html#section-4.5.8> asks for a list
+// or for ranges; a list of ranges is both, one version being a range with equal
+// ends.
+//
+// Reference: RFC 9124 "A Manifest Information Model for Firmware Updates in
+// Internet of Things (IoT) Devices", section 3.6.
+// https://www.rfc-editor.org/rfc/rfc9124.html#section-3.6
+message VersionRange {
+  // The lowest version that matches. Unset means no lower limit.
+  Version min_version = 1 [(google.api.field_behavior) = OPTIONAL];
+
+  // The highest version that matches. Unset means no upper limit.
+  Version max_version = 2 [(google.api.field_behavior) = OPTIONAL];
+}
+
+// StorageLocation is a place within a component, section 3.10
+// <https://www.rfc-editor.org/rfc/rfc9124.html#section-3.10>. The three forms
+// are the RFC's three examples.
+//
+// Reference: RFC 9124 "A Manifest Information Model for Firmware Updates in
+// Internet of Things (IoT) Devices", section 3.10.
+// https://www.rfc-editor.org/rfc/rfc9124.html#section-3.10
+message StorageLocation {
+  // The place.
+  oneof value {
+    option (buf.validate.oneof).required = true;
+
+    // A name the device knows, such as "APP" or "OS", section 3.10.1
+    // <https://www.rfc-editor.org/rfc/rfc9124.html#section-3.10.1>.
+    string storage_id = 1 [(buf.validate.field).string.min_len = 1];
+
+    // A path in a filesystem, section 3.10.2
+    // <https://www.rfc-editor.org/rfc/rfc9124.html#section-3.10.2>.
+    string path = 2 [(buf.validate.field).string.min_len = 1];
+
+    // An offset in flash, in bytes, section 3.10.3
+    // <https://www.rfc-editor.org/rfc/rfc9124.html#section-3.10.3>.
+    int64 offset = 3 [(buf.validate.field).int64.gte = 0];
+  }
+}
+
+// Dependency is another manifest that has to be processed for this one to be,
+// section 3.19 <https://www.rfc-editor.org/rfc/rfc9124.html#section-3.19>. With
+// it an operator can approve an author's manifest, or join several into one
+// update, without touching what others signed.
+//
+// Reference: RFC 9124 "A Manifest Information Model for Firmware Updates in
+// Internet of Things (IoT) Devices", section 3.19.
+// https://www.rfc-editor.org/rfc/rfc9124.html#section-3.19
+message Dependency {
+  // Digest of the other manifest: of the bytes in its
+  // `ManifestEnvelope.manifest`, not of the envelope, whose signatures may
+  // differ from copy to copy.
+  Digest manifest_digest = 1 [
+    (google.api.field_behavior) = REQUIRED,
+    (buf.validate.field).required = true
+  ];
+}

@@ -1,0 +1,147 @@
+// Copyright 2026 The Protobuf Project authors.
+// SPDX-License-Identifier: Apache-2.0
+
+syntax = "proto3";
+
+package protobuf.rfc9124.manifest.v1;
+
+import "buf/validate/validate.proto";
+import "google/api/field_behavior.proto";
+import "google/protobuf/timestamp.proto";
+import "google/type/localized_text.proto";
+import "protobuf/rfc9124/manifest/v1/component.proto";
+import "protobuf/rfc9124/manifest/v1/directives.proto";
+import "protobuf/rfc9124/manifest/v1/types.proto";
+
+option java_multiple_files = true;
+option java_outer_classname = "ManifestProto";
+option java_package = "io.github.theprotobufproject.protobuf.rfc9124.manifest.v1";
+
+// Manifest tells a device what an update is, whether it is for that device, and
+// how to install it: the information model of section 3
+// <https://www.rfc-editor.org/rfc/rfc9124.html#section-3>.
+//
+// Its serialised bytes are what gets signed, so it is read out of
+// `ManifestEnvelope.manifest` after the signatures were verified and not
+// before.
+//
+// RFC 9124 is Informational and says what a manifest has to express, not how to
+// encode it. Each field below names its element and whether the RFC calls it
+// REQUIRED, RECOMMENDED or OPTIONAL. `field_behavior` has no word for
+// RECOMMENDED, so those are marked OPTIONAL and the comment carries the
+// difference. The signature, the delegation chain and the integrated payload
+// are in ManifestEnvelope, and what describes one payload is in Payload.
+//
+// **Unknown fields must not be skipped.** Protobuf parsers ignore what they do
+// not know, which here would mean ignoring a condition the author relied on. A
+// device refuses a manifest with a `structure_version` it does not know, or
+// with fields it does not know.
+//
+// Reference: RFC 9124 "A Manifest Information Model for Firmware Updates in
+// Internet of Things (IoT) Devices", section 3.
+// https://www.rfc-editor.org/rfc/rfc9124.html#section-3
+message Manifest {
+  option (buf.validate.message).cel = {
+    id: "manifest.installs_something"
+    message: "a manifest needs a component or a dependency"
+    expression: "this.components.size() > 0 || this.dependencies.size() > 0"
+  };
+
+  // Which iteration of this structure the author wrote, section 3.1
+  // <https://www.rfc-editor.org/rfc/rfc9124.html#section-3.1>. REQUIRED there.
+  // 1 is the only one defined.
+  //
+  // It rises whenever a field is added that a device must not overlook, which
+  // the package version `v1` does not.
+  int32 structure_version = 1 [
+    (google.api.field_behavior) = REQUIRED,
+    (buf.validate.field).int32.gte = 1
+  ];
+
+  // The manifest's place in the order of manifests, section 3.2
+  // <https://www.rfc-editor.org/rfc/rfc9124.html#section-3.2>. REQUIRED there.
+  // It only rises and never wraps, and a device refuses a manifest whose number
+  // is below the highest it has accepted. That stops an attacker from replaying
+  // an old, validly signed manifest to bring back a known hole, section 4.2.1
+  // <https://www.rfc-editor.org/rfc/rfc9124.html#section-4.2.1>.
+  //
+  // **Not the firmware version.** Section 4.3.1
+  // <https://www.rfc-editor.org/rfc/rfc9124.html#section-4.3.1> is explicit:
+  // going back to older firmware is legitimate, and is done with a new manifest
+  // that has a higher number. A UTC epoch time is a convenient source of
+  // numbers, and must still only be compared, never read as a time.
+  //
+  // The RFC's number is unsigned; AIP-141 <https://aip.dev/141> allows signed
+  // integers only, and 63 bits do not run out. It starts at 1, so an absent
+  // number cannot pass as a low one.
+  int64 sequence_number = 2 [
+    (google.api.field_behavior) = REQUIRED,
+    (buf.validate.field).int64.gt = 0
+  ];
+
+  // When the manifest stops being valid, section 3.7
+  // <https://www.rfc-editor.org/rfc/rfc9124.html#section-3.7>. OPTIONAL there.
+  // A device with a trustworthy clock refuses it afterwards. It protects a
+  // device that was offline and cannot know that a newer release exists,
+  // section 4.2.2 <https://www.rfc-editor.org/rfc/rfc9124.html#section-4.2.2>.
+  //
+  // Leave it unset on the last release a product will ever get, or its devices
+  // end up with nothing they may install.
+  google.protobuf.Timestamp expire_time = 3 [(google.api.field_behavior) = OPTIONAL];
+
+  // The kinds of device this manifest is for: vendor of section 3.3
+  // <https://www.rfc-editor.org/rfc/rfc9124.html#section-3.3> and class of
+  // section 3.4 <https://www.rfc-editor.org/rfc/rfc9124.html#section-3.4>, both
+  // RECOMMENDED there. The device must match one entry. They stop firmware
+  // signed by a trusted party from landing on the wrong product, section 4.2.3
+  // <https://www.rfc-editor.org/rfc/rfc9124.html#section-4.2.3>.
+  //
+  // Leaving it empty means any device that trusts the signer will take the
+  // manifest. Section 3.4
+  // <https://www.rfc-editor.org/rfc/rfc9124.html#section-3.4> permits that only
+  // when each class of device has a trust anchor of its own.
+  repeated DeviceClass device_classes = 4 [(google.api.field_behavior) = OPTIONAL];
+
+  // Single devices this manifest is limited to; empty means every device of a
+  // matching class.
+  //
+  // **Not an element of RFC 9124**, whose section 3 stops at the class. The
+  // architecture document lists a Device ID among the conditions a device
+  // checks, RFC 9019 section 6
+  // <https://www.rfc-editor.org/rfc/rfc9019.html#section-6>, and a release for
+  // one unit or one test group needs it. Opaque bytes, compared for equality.
+  repeated bytes device_ids = 5 [
+    (google.api.field_behavior) = OPTIONAL,
+    (buf.validate.field).repeated.items.bytes.min_len = 1
+  ];
+
+  // The parts of the device this manifest updates, each with its payloads.
+  // Empty only when the manifest exists to combine or redirect its
+  // dependencies.
+  repeated Component components = 6 [(google.api.field_behavior) = OPTIONAL];
+
+  // Other manifests this one needs, section 3.19
+  // <https://www.rfc-editor.org/rfc/rfc9124.html#section-3.19>. The RFC makes
+  // it REQUIRED in deployments with both several authorities and several
+  // payloads, section 4.5.4
+  // <https://www.rfc-editor.org/rfc/rfc9124.html#section-4.5.4>.
+  repeated Dependency dependencies = 7 [(google.api.field_behavior) = OPTIONAL];
+
+  // Other places to fetch the payloads of a dependency from, section 3.18
+  // <https://www.rfc-editor.org/rfc/rfc9124.html#section-3.18>. OPTIONAL there.
+  repeated Alias aliases = 8 [(google.api.field_behavior) = OPTIONAL];
+
+  // What to do around the installation, section 3.16
+  // <https://www.rfc-editor.org/rfc/rfc9124.html#section-3.16>. OPTIONAL there.
+  // Run in the order given within each stage.
+  repeated Instruction instructions = 9 [(google.api.field_behavior) = OPTIONAL];
+
+  // Text about the update for people, one entry per language, section 3.17
+  // <https://www.rfc-editor.org/rfc/rfc9124.html#section-3.17>. OPTIONAL there.
+  // It lets an operator see what a manifest does before sending it out, section
+  // 4.5.2 <https://www.rfc-editor.org/rfc/rfc9124.html#section-4.5.2>.
+  //
+  // No device or server may base a decision on it. `google.type.LocalizedText`
+  // fits exactly: a text and its BCP 47 tag.
+  repeated google.type.LocalizedText descriptions = 10 [(google.api.field_behavior) = OPTIONAL];
+}

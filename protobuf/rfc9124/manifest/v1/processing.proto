@@ -1,0 +1,134 @@
+// Copyright 2026 The Protobuf Project authors.
+// SPDX-License-Identifier: Apache-2.0
+
+syntax = "proto3";
+
+package protobuf.rfc9124.manifest.v1;
+
+import "buf/validate/validate.proto";
+import "google/api/field_behavior.proto";
+import "protobuf/rfc9124/manifest/v1/types.proto";
+
+option java_multiple_files = true;
+option java_outer_classname = "ProcessingProto";
+option java_package = "io.github.theprotobufproject.protobuf.rfc9124.manifest.v1";
+
+// ProcessingStep is one transformation on the way from the delivered bytes to
+// the installed ones, section 3.9
+// <https://www.rfc-editor.org/rfc/rfc9124.html#section-3.9>: decrypt,
+// decompress, apply a patch.
+//
+// Section 4.5.7 <https://www.rfc-editor.org/rfc/rfc9124.html#section-4.5.7>
+// requires nested formats to be announced with every step and its parameters,
+// so a device can tell before fetching anything whether it can finish. A device
+// refuses a payload with a step it does not know.
+//
+// Reference: RFC 9124 "A Manifest Information Model for Firmware Updates in
+// Internet of Things (IoT) Devices", section 3.9.
+// https://www.rfc-editor.org/rfc/rfc9124.html#section-3.9
+message ProcessingStep {
+  // The algorithm, named in whichever registry has it.
+  oneof algorithm {
+    option (buf.validate.oneof).required = true;
+
+    // A decryption, by its value in the IANA COSE Algorithms registry
+    // <https://www.iana.org/assignments/cose/cose.xhtml#algorithms>, e.g. 1 for
+    // A128GCM. The key comes from the encryption wrapper beside the step.
+    int32 cose_algorithm = 1 [(buf.validate.field).int32 = {
+      not_in: [0]
+    }];
+
+    // A decompression, by its name in the HTTP Content Coding registry of RFC
+    // 9110 section 16.6.1
+    // <https://www.rfc-editor.org/rfc/rfc9110.html#section-16.6.1>, e.g. "gzip"
+    // or "zstd".
+    string content_coding = 2 [(buf.validate.field).string.min_len = 1];
+
+    // Anything neither registry holds, such as a patch format, by a URI its
+    // definer controls.
+    string uri = 3 [(buf.validate.field).string.uri = true];
+  }
+
+  // Further input to the algorithm, encoded as the algorithm's own definition
+  // says.
+  bytes parameters = 4 [(google.api.field_behavior) = OPTIONAL];
+
+  // What the result of this step must hash to, section 3.9
+  // <https://www.rfc-editor.org/rfc/rfc9124.html#section-3.9>. On the last
+  // step, this is the digest of the image as installed.
+  Digest output_digest = 5 [(google.api.field_behavior) = OPTIONAL];
+}
+
+// EncryptionWrapper lets a device obtain or locate the key that decrypts a
+// payload, section 3.20
+// <https://www.rfc-editor.org/rfc/rfc9124.html#section-3.20>. An encrypted
+// payload keeps attackers from studying the firmware for holes, section 4.2.12
+// <https://www.rfc-editor.org/rfc/rfc9124.html#section-4.2.12>.
+//
+// It says nothing about who made the firmware; that is the signature's job, and
+// an encrypted payload needs one just the same.
+//
+// Reference: RFC 9124 "A Manifest Information Model for Firmware Updates in
+// Internet of Things (IoT) Devices", section 3.20.
+// https://www.rfc-editor.org/rfc/rfc9124.html#section-3.20
+message EncryptionWrapper {
+  // One encoded COSE message with its ciphertext detached, the ciphertext being
+  // the payload: COSE_Encrypt, RFC 9052 section 5.1
+  // <https://www.rfc-editor.org/rfc/rfc9052.html#section-5.1>, when the key is
+  // wrapped for one or more recipients, or COSE_Encrypt0, RFC 9052 section 5.2
+  // <https://www.rfc-editor.org/rfc/rfc9052.html#section-5.2>, when the device
+  // already holds the key and only has to find it.
+  //
+  // Carried whole because key wrapping is not something to design again in
+  // protobuf. The algorithms, the nonce and the key id are in its headers.
+  bytes cose_encrypt = 1 [
+    (google.api.field_behavior) = REQUIRED,
+    (buf.validate.field).bytes.min_len = 1
+  ];
+}
+
+// LoadMetadata says how to bring an installed image to where it runs, section
+// 3.22 <https://www.rfc-editor.org/rfc/rfc9124.html#section-3.22>, for a device
+// that copies it out of storage at every boot and may decrypt or decompress it
+// on the way.
+//
+// Reference: RFC 9124 "A Manifest Information Model for Firmware Updates in
+// Internet of Things (IoT) Devices", section 3.22.
+// https://www.rfc-editor.org/rfc/rfc9124.html#section-3.22
+message LoadMetadata {
+  // Where the image is read from. Unset means where the payload was stored.
+  StorageLocation source = 1 [(google.api.field_behavior) = OPTIONAL];
+
+  // The memory address it is copied to. Zero is a real address, hence the
+  // explicit presence.
+  optional int64 destination_address = 2 [
+    (google.api.field_behavior) = OPTIONAL,
+    (buf.validate.field).int64.gte = 0
+  ];
+
+  // What to do to it during the copy, in order. Distinct from
+  // `Payload.processing_steps`, which run once, at installation.
+  repeated ProcessingStep processing_steps = 3 [(google.api.field_behavior) = OPTIONAL];
+
+  // The key for a decryption among those steps.
+  EncryptionWrapper encryption_wrapper = 4 [(google.api.field_behavior) = OPTIONAL];
+}
+
+// RuntimeMetadata is what a bootloader needs to start the image, section 3.23
+// <https://www.rfc-editor.org/rfc/rfc9124.html#section-3.23>. Those are the
+// RFC's two examples.
+//
+// Reference: RFC 9124 "A Manifest Information Model for Firmware Updates in
+// Internet of Things (IoT) Devices", section 3.23.
+// https://www.rfc-editor.org/rfc/rfc9124.html#section-3.23
+message RuntimeMetadata {
+  // The address execution starts at. Zero is a real address, hence the explicit
+  // presence.
+  optional int64 entry_address = 1 [
+    (google.api.field_behavior) = OPTIONAL,
+    (buf.validate.field).int64.gte = 0
+  ];
+
+  // The command line passed to a kernel.
+  string command_line = 2 [(google.api.field_behavior) = OPTIONAL];
+}

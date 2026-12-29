@@ -100,6 +100,20 @@ Which of these is canonical and which is a legacy format is rule 14, in
 | 9100 | SenML features and versions, updates 8428 | https://www.rfc-editor.org/rfc/rfc9100.html |
 | 8798 | Additional SenML units, and the Secondary Units subregistry | https://www.rfc-editor.org/rfc/rfc8798.html |
 | 8790 | FETCH and PATCH with SenML | https://www.rfc-editor.org/rfc/rfc8790.html |
+| 9124 | The manifest of a firmware update, an information model | https://www.rfc-editor.org/rfc/rfc9124.html |
+
+### Cited by the firmware manifest
+
+| What | Where |
+|---|---|
+| RFC 9019, the firmware update architecture | https://www.rfc-editor.org/rfc/rfc9019.html |
+| RFC 9052, COSE structures | https://www.rfc-editor.org/rfc/rfc9052.html |
+| RFC 9054, COSE hash algorithms | https://www.rfc-editor.org/rfc/rfc9054.html |
+| RFC 8392, CBOR Web Token | https://www.rfc-editor.org/rfc/rfc8392.html |
+| RFC 9110, HTTP, for the content coding registry | https://www.rfc-editor.org/rfc/rfc9110.html |
+| COSE algorithm numbers | https://www.iana.org/assignments/cose/cose.xhtml |
+| Why protobuf bytes are not canonical | https://protobuf.dev/programming-guides/serialization-not-canonical/ |
+| The SUIT manifest in CBOR, **a draft, not built** | https://datatracker.ietf.org/doc/draft-ietf-suit-manifest/ |
 
 ### Updates to the legacy models
 

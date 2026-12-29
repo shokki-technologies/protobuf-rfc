@@ -1,0 +1,148 @@
+// Copyright 2026 The Protobuf Project authors.
+// SPDX-License-Identifier: Apache-2.0
+
+syntax = "proto3";
+
+package protobuf.rfc9124.manifest.v1;
+
+import "google/api/annotations.proto";
+import "google/api/client.proto";
+import "google/protobuf/empty.proto";
+import "protobuf/rfc9124/manifest/v1/messages.proto";
+import "protobuf/rfc9124/manifest/v1/signed_manifest.proto";
+
+option java_multiple_files = true;
+option java_outer_classname = "ServiceProto";
+option java_package = "io.github.theprotobufproject.protobuf.rfc9124.manifest.v1";
+
+// SignedManifests is where firmware manifests are published and where devices,
+// or whoever updates them, find them: the manifest half of the firmware server
+// in RFC 9019 section 2.3
+// <https://www.rfc-editor.org/rfc/rfc9019.html#section-2.3>.
+//
+// It stores and lists. It does not sign, hold keys, decide which device gets
+// what, or carry firmware images; a manifest says where those are. A signature
+// is made elsewhere, with a key a networked machine cannot reach if section
+// 4.3.17 <https://www.rfc-editor.org/rfc/rfc9124.html#section-4.3.17> is
+// followed.
+service SignedManifests {
+  // Retrieves one signed manifest.
+  //
+  //   GET /v1/{name=signedManifests/*}
+  //
+  // Safe and idempotent. A device uses `envelope` from the answer and verifies
+  // it before reading anything in it. That this service returned it proves
+  // nothing.
+  //
+  //   NOT_FOUND          no such manifest, or already purged
+  //   INVALID_ARGUMENT   name does not match signedManifests/*
+  //   PERMISSION_DENIED  caller may not read it
+  rpc GetSignedManifest(GetSignedManifestRequest) returns (SignedManifest) {
+    option (google.api.http) = {get: "/v1/{name=signedManifests/*}"};
+    option (google.api.method_signature) = "name";
+  }
+
+  // Lists signed manifests.
+  //
+  //   GET /v1/signedManifests
+  //
+  // Paginated per AIP-158 <https://aip.dev/158>: pass `page_size` (defaults to
+  // 50, capped at 1000) and the `next_page_token` from the previous response.
+  // An empty `next_page_token` means the last page. Page tokens are opaque and
+  // may expire; do not construct or store them.
+  //
+  // Filtering uses the AIP-160 <https://aip.dev/160> expression language over
+  // the parsed copy: `manifest.sequence_number > 41` finds what came after a
+  // manifest the caller has. Results carry no guaranteed order.
+  //
+  //   INVALID_ARGUMENT   malformed filter, or page_size out of range
+  //   PERMISSION_DENIED  caller may not list this collection
+  rpc ListSignedManifests(ListSignedManifestsRequest) returns (ListSignedManifestsResponse) {
+    option (google.api.http) = {get: "/v1/signedManifests"};
+  }
+
+  // Publishes a signed manifest.
+  //
+  //   POST /v1/signedManifests
+  //   body: the resource, of which only `envelope` is read
+  //
+  // The server checks that `envelope.manifest` parses as a valid Manifest and
+  // that a signature is present, then stores the bytes as sent. A server that
+  // knows the signers' public keys should verify the signatures too, to catch a
+  // mistake before devices do, section 4.3.19
+  // <https://www.rfc-editor.org/rfc/rfc9124.html#section-4.3.19>. That is a
+  // courtesy; it does not replace the device's own check.
+  //
+  // Supply `signed_manifest_id` to choose the final path segment; leave it
+  // empty and the server generates one. Not idempotent without it.
+  //
+  //   ALREADY_EXISTS     that signed_manifest_id is taken
+  //   INVALID_ARGUMENT   the manifest does not parse or breaks a constraint, or there is no signature
+  //   PERMISSION_DENIED  caller may not publish here
+  rpc CreateSignedManifest(CreateSignedManifestRequest) returns (SignedManifest) {
+    option (google.api.http) = {
+      post: "/v1/signedManifests"
+      body: "signed_manifest"
+    };
+    option (google.api.method_signature) = "signed_manifest,signed_manifest_id";
+  }
+
+  // Refuses. A published manifest cannot be changed.
+  //
+  //   PATCH /v1/{signed_manifest.name=signedManifests/*}
+  //   body: the resource
+  //
+  // Declared because every resource here has the five standard methods, AIP-134
+  // <https://aip.dev/134>, and a read-only one rejects the write when it is
+  // called. Publish a new manifest with a higher sequence number instead.
+  //
+  //   NOT_FOUND          no such manifest
+  //   INVALID_ARGUMENT   always otherwise: every field is immutable or set by the server
+  //   PERMISSION_DENIED  caller may not modify it
+  rpc UpdateSignedManifest(UpdateSignedManifestRequest) returns (SignedManifest) {
+    option (google.api.http) = {
+      patch: "/v1/{signed_manifest.name=signedManifests/*}"
+      body: "signed_manifest"
+    };
+    option (google.api.method_signature) = "signed_manifest,update_mask";
+  }
+
+  // Withdraws a signed manifest.
+  //
+  //   DELETE /v1/{name=signedManifests/*}
+  //
+  // Soft delete: the manifest disappears from List unless `show_deleted` is
+  // set, and is purged at `purge_time`. Recover it with Undelete before then.
+  //
+  // **This does not revoke it.** Anyone who kept a copy can still offer it, and
+  // devices will still accept it. Only a manifest with a higher sequence
+  // number, or an expiry already in the signed bytes, stops that.
+  //
+  // Idempotent in effect but not in reporting: a second delete returns
+  // NOT_FOUND.
+  //
+  //   NOT_FOUND          no such manifest, or already withdrawn
+  //   PERMISSION_DENIED  caller may not withdraw it
+  rpc DeleteSignedManifest(DeleteSignedManifestRequest) returns (google.protobuf.Empty) {
+    option (google.api.http) = {delete: "/v1/{name=signedManifests/*}"};
+    option (google.api.method_signature) = "name";
+  }
+
+  // Restores a withdrawn manifest.
+  //
+  //   POST /v1/{name=signedManifests/*}:undelete
+  //
+  // Valid only before `purge_time`. Clears `delete_time` and `purge_time`; the
+  // envelope is as it was.
+  //
+  //   NOT_FOUND          no such manifest, or already purged
+  //   ALREADY_EXISTS     the manifest is not withdrawn
+  //   PERMISSION_DENIED  caller may not restore it
+  rpc UndeleteSignedManifest(UndeleteSignedManifestRequest) returns (SignedManifest) {
+    option (google.api.http) = {
+      post: "/v1/{name=signedManifests/*}:undelete"
+      body: "*"
+    };
+    option (google.api.method_signature) = "name";
+  }
+}

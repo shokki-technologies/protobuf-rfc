@@ -1,0 +1,174 @@
+// Copyright 2026 The Protobuf Project authors.
+// SPDX-License-Identifier: Apache-2.0
+
+syntax = "proto3";
+
+package protobuf.rfc9124.manifest.v1;
+
+import "buf/validate/validate.proto";
+import "google/api/field_behavior.proto";
+import "protobuf/rfc9124/manifest/v1/processing.proto";
+import "protobuf/rfc9124/manifest/v1/types.proto";
+
+option java_multiple_files = true;
+option java_outer_classname = "ComponentProto";
+option java_package = "io.github.theprotobufproject.protobuf.rfc9124.manifest.v1";
+
+// Component is one separately updatable part of a device -- the application,
+// the radio firmware, a configuration -- with the payloads that can fill it.
+//
+// The RFC names the component in section 3.11
+// <https://www.rfc-editor.org/rfc/rfc9124.html#section-3.11> and lists the
+// payload elements beside it. Grouping them is this schema's: section 3.13
+// <https://www.rfc-editor.org/rfc/rfc9124.html#section-3.13> and section 4.5.9
+// <https://www.rfc-editor.org/rfc/rfc9124.html#section-4.5.9> require a way to
+// offer equivalent payloads and let the device take one, and a list under the
+// component is that way.
+//
+// Reference: RFC 9124 "A Manifest Information Model for Firmware Updates in
+// Internet of Things (IoT) Devices", section 3.11.
+// https://www.rfc-editor.org/rfc/rfc9124.html#section-3.11
+message Component {
+  // Which part of the device, section 3.11
+  // <https://www.rfc-editor.org/rfc/rfc9124.html#section-3.11>. OPTIONAL there:
+  // a device with one part has nothing to name. Unique within a manifest.
+  string component_id = 1 [(google.api.field_behavior) = OPTIONAL];
+
+  // Classes matched for this component alone, beside those of the manifest.
+  // Section 3.4.4 <https://www.rfc-editor.org/rfc/rfc9124.html#section-3.4.4>
+  // describes the case: a rebranded product whose parts come from two vendors.
+  repeated DeviceClass device_classes = 2 [(google.api.field_behavior) = OPTIONAL];
+
+  // Equivalent payloads, in the author's order of preference. The device
+  // installs **one**: the first whose precursor, required versions and
+  // execute-in-place address all fit it. If none fits, it refuses the manifest.
+  repeated Payload payloads = 3 [
+    (google.api.field_behavior) = REQUIRED,
+    (buf.validate.field).repeated.min_items = 1
+  ];
+}
+
+// Payload is one thing to fetch and install, with the elements of RFC 9124 that
+// describe it.
+//
+// `digests` and `size_bytes` describe the payload **as delivered**, before any
+// processing step. What a step should produce is on the step.
+//
+// Reference: RFC 9124 "A Manifest Information Model for Firmware Updates in
+// Internet of Things (IoT) Devices", section 3.13.
+// https://www.rfc-editor.org/rfc/rfc9124.html#section-3.13
+message Payload {
+  // What the bytes are, section 3.8
+  // <https://www.rfc-editor.org/rfc/rfc9124.html#section-3.8>. REQUIRED there.
+  // A device that misreads the format can install garbage or worse, section
+  // 4.2.4 <https://www.rfc-editor.org/rfc/rfc9124.html#section-4.2.4>.
+  //
+  // A media type, RFC 6838 section 4.2
+  // <https://www.rfc-editor.org/rfc/rfc6838.html#section-4.2>, because section
+  // 4.5.6 <https://www.rfc-editor.org/rfc/rfc9124.html#section-4.5.6> wants any
+  // format an operator may choose and an enum would be a closed list. A raw
+  // binary is "application/octet-stream"; a format nobody registered takes a
+  // name in the vendor tree.
+  string format = 1 [
+    (google.api.field_behavior) = REQUIRED,
+    (buf.validate.field).string.pattern = "^[A-Za-z0-9][A-Za-z0-9!#$&^_.+-]*/[A-Za-z0-9][A-Za-z0-9!#$&^_.+-]*( *;.*)?$"
+  ];
+
+  // Digests of the payload, section 3.13
+  // <https://www.rfc-editor.org/rfc/rfc9124.html#section-3.13>. REQUIRED there,
+  // with support for more than one OPTIONAL. The signature covers these and
+  // through them the payload, so replaced or altered firmware is caught,
+  // section 4.2.8 <https://www.rfc-editor.org/rfc/rfc9124.html#section-4.2.8>.
+  //
+  // Several entries are the same bytes under different algorithms. The device
+  // checks one it supports, and refuses the payload when it supports none.
+  //
+  // Section 4.3.15 <https://www.rfc-editor.org/rfc/rfc9124.html#section-4.3.15>
+  // asks that a fixed-size storage area be covered whole, erased remainder
+  // included, so that nothing can hide behind the image, section 4.2.15
+  // <https://www.rfc-editor.org/rfc/rfc9124.html#section-4.2.15>.
+  repeated Digest digests = 2 [
+    (google.api.field_behavior) = REQUIRED,
+    (buf.validate.field).repeated.min_items = 1
+  ];
+
+  // Length in bytes, section 3.14
+  // <https://www.rfc-editor.org/rfc/rfc9124.html#section-3.14>. REQUIRED there.
+  // The device can refuse what does not fit before fetching it, and stop a
+  // server that never stops sending.
+  int64 size_bytes = 3 [
+    (google.api.field_behavior) = REQUIRED,
+    (buf.validate.field).int64.gt = 0
+  ];
+
+  // Where in the component to put it, section 3.10
+  // <https://www.rfc-editor.org/rfc/rfc9124.html#section-3.10>. REQUIRED there.
+  // Signed, so that an application image cannot be directed over a bootloader,
+  // section 4.2.5 <https://www.rfc-editor.org/rfc/rfc9124.html#section-4.2.5>.
+  StorageLocation storage_location = 4 [
+    (google.api.field_behavior) = REQUIRED,
+    (buf.validate.field).required = true
+  ];
+
+  // How to get from the delivered bytes to the installed ones, in the order to
+  // apply them, section 3.9
+  // <https://www.rfc-editor.org/rfc/rfc9124.html#section-3.9>. RECOMMENDED
+  // there. Empty means the payload is installed as it is.
+  repeated ProcessingStep processing_steps = 5 [(google.api.field_behavior) = OPTIONAL];
+
+  // Where to fetch the payload, best first, section 3.12
+  // <https://www.rfc-editor.org/rfc/rfc9124.html#section-3.12>. OPTIONAL there:
+  // a device that is sent its payload, or finds it in the envelope, needs none.
+  // Signed, so a device cannot be steered to an attacker's server, section
+  // 4.2.6 <https://www.rfc-editor.org/rfc/rfc9124.html#section-4.2.6>.
+  repeated string uris = 6 [
+    (google.api.field_behavior) = OPTIONAL,
+    (buf.validate.field).repeated.items.string.uri = true
+  ];
+
+  // The version of the firmware this payload installs.
+  //
+  // **Not an element of RFC 9124.** It has the versions a payload may be
+  // applied *to*, below, and nothing for the version it leaves behind, which
+  // the next manifest's `required_versions` is compared with. It is not the
+  // rollback check: that is `Manifest.sequence_number`.
+  Version version = 7 [(google.api.field_behavior) = OPTIONAL];
+
+  // Digest of the image that must already be installed, section 3.5
+  // <https://www.rfc-editor.org/rfc/rfc9124.html#section-3.5>. OPTIONAL there,
+  // but section 4.3.9
+  // <https://www.rfc-editor.org/rfc/rfc9124.html#section-4.3.9> demands it for
+  // a differential update: a patch applied to the wrong image breaks the
+  // device, section 4.2.10
+  // <https://www.rfc-editor.org/rfc/rfc9124.html#section-4.2.10>.
+  Digest precursor_digest = 8 [(google.api.field_behavior) = OPTIONAL];
+
+  // The installed versions this payload may be applied to, section 3.6
+  // <https://www.rfc-editor.org/rfc/rfc9124.html#section-3.6>. OPTIONAL there.
+  // One match is enough; empty means any version.
+  repeated VersionRange required_versions = 9 [(google.api.field_behavior) = OPTIONAL];
+
+  // The address the image was linked to run from, section 3.21
+  // <https://www.rfc-editor.org/rfc/rfc9124.html#section-3.21>. OPTIONAL there.
+  // For a device that executes in place from one of two slots, and must take
+  // the build made for the slot it is about to overwrite.
+  //
+  // Zero is a real address, hence the explicit presence.
+  optional int64 xip_address = 10 [
+    (google.api.field_behavior) = OPTIONAL,
+    (buf.validate.field).int64.gte = 0
+  ];
+
+  // How the device gets the key for an encrypted payload, section 3.20
+  // <https://www.rfc-editor.org/rfc/rfc9124.html#section-3.20>. REQUIRED there
+  // when the payload is encrypted.
+  EncryptionWrapper encryption_wrapper = 11 [(google.api.field_behavior) = OPTIONAL];
+
+  // What a loader needs to bring the image into memory, section 3.22
+  // <https://www.rfc-editor.org/rfc/rfc9124.html#section-3.22>. OPTIONAL there.
+  LoadMetadata load_metadata = 12 [(google.api.field_behavior) = OPTIONAL];
+
+  // What is needed to start the image, section 3.23
+  // <https://www.rfc-editor.org/rfc/rfc9124.html#section-3.23>. OPTIONAL there.
+  RuntimeMetadata runtime_metadata = 13 [(google.api.field_behavior) = OPTIONAL];
+}

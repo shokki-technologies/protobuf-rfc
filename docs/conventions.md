@@ -121,6 +121,8 @@ to record it.
 | SenML FETCH §3.1 (RFC 8790) | `SelectPackRecords` | AIP-131 reserves `Fetch` as a synonym for `Get`; §3.1's own word for what it does is *select* |
 | SenML PATCH/iPATCH §3.2 (RFC 8790) | `ApplyPackPatch` | AIP-134 reserves `Patch` as a synonym for `Update`; §3.2 speaks of patch records being *applied* |
 | SenML `ut` §4.2 | `update_duration` | §4.2 defines a period of seconds, so AIP-142 wants a Duration and the `_duration` suffix -- the one time field here that is unambiguous |
+| SUIT Expiration Time §3.7 (RFC 9124) | `expire_time`, and `purge_time` on `SignedManifest` | AIP-142 wants the `_time` suffix, and `expire_time` is already this repository's word for the purge of a deleted resource; AIP-148 has `purge_time` for that |
+| Storage Location, Component Identifier §3.10-3.11 (RFC 9124) | `storage_id`, `component_id` | AIP-140 requires the `id` abbreviation over `identifier` |
 
 Resource names collide too, across lineages rather than within a file. Under
 rule 14 the canonical layer keeps the plain name and the legacy one is named

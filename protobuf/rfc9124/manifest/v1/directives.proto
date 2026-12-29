@@ -1,0 +1,126 @@
+// Copyright 2026 The Protobuf Project authors.
+// SPDX-License-Identifier: Apache-2.0
+
+syntax = "proto3";
+
+package protobuf.rfc9124.manifest.v1;
+
+import "buf/validate/validate.proto";
+import "google/api/field_behavior.proto";
+import "protobuf/rfc9124/manifest/v1/types.proto";
+
+option java_multiple_files = true;
+option java_outer_classname = "DirectivesProto";
+option java_package = "io.github.theprotobufproject.protobuf.rfc9124.manifest.v1";
+
+// Alias gives other places to fetch a payload of a dependency from, section
+// 3.18 <https://www.rfc-editor.org/rfc/rfc9124.html#section-3.18>, so that a
+// network operator can point devices at a mirror without the author signing
+// again, section 4.5.3
+// <https://www.rfc-editor.org/rfc/rfc9124.html#section-4.5.3>.
+//
+// It names the payload by digest, so it can change where the bytes come from
+// and never which bytes. That keeps it clear of the attack in section 4.2.13
+// <https://www.rfc-editor.org/rfc/rfc9124.html#section-4.2.13>, where an
+// override replaces the payload itself. Whether the signer may redirect at all
+// is the device's policy, section 4.3.13
+// <https://www.rfc-editor.org/rfc/rfc9124.html#section-4.3.13>.
+//
+// Reference: RFC 9124 "A Manifest Information Model for Firmware Updates in
+// Internet of Things (IoT) Devices", section 3.18.
+// https://www.rfc-editor.org/rfc/rfc9124.html#section-3.18
+message Alias {
+  // The payload, by one of its `Payload.digests` in a manifest under
+  // `Manifest.dependencies`.
+  Digest payload_digest = 1 [
+    (google.api.field_behavior) = REQUIRED,
+    (buf.validate.field).required = true
+  ];
+
+  // Whether to add to the dependency's URIs or replace them.
+  AliasMode mode = 2 [
+    (google.api.field_behavior) = REQUIRED,
+    (buf.validate.field).enum = {
+      defined_only: true
+      not_in: [0]
+    }
+  ];
+
+  // Where to fetch it, best first.
+  repeated string uris = 3 [
+    (google.api.field_behavior) = REQUIRED,
+    (buf.validate.field).repeated = {
+      min_items: 1
+      items: {
+        string: {uri: true}
+      }
+    }
+  ];
+}
+
+// Instruction is something the device does around the installation itself,
+// section 3.16 <https://www.rfc-editor.org/rfc/rfc9124.html#section-3.16>: wait
+// for a time window, ask the user, stop the machine it controls, run a script
+// afterwards.
+//
+// The RFC lists examples and no set of commands, so none is defined here. The
+// command is a URI that whoever defines it controls, and its parameters are
+// that definition's.
+//
+// **A device that does not know an instruction refuses the manifest.** Skipping
+// one could mean updating a machine that was meant to be stopped first.
+//
+// Reference: RFC 9124 "A Manifest Information Model for Firmware Updates in
+// Internet of Things (IoT) Devices", section 3.16.
+// https://www.rfc-editor.org/rfc/rfc9124.html#section-3.16
+message Instruction {
+  // When to run it.
+  InstructionStage stage = 1 [
+    (google.api.field_behavior) = REQUIRED,
+    (buf.validate.field).enum = {
+      defined_only: true
+      not_in: [0]
+    }
+  ];
+
+  // Which command.
+  string uri = 2 [
+    (google.api.field_behavior) = REQUIRED,
+    (buf.validate.field).string.uri = true
+  ];
+
+  // Input to the command, encoded as its definition says.
+  bytes parameters = 3 [(google.api.field_behavior) = OPTIONAL];
+}
+
+// AliasMode says how `Alias.uris` relate to those of the dependency.
+//
+// Reference: RFC 9124 "A Manifest Information Model for Firmware Updates in
+// Internet of Things (IoT) Devices", section 3.18.
+// https://www.rfc-editor.org/rfc/rfc9124.html#section-3.18
+enum AliasMode {
+  // Not set; refused.
+  ALIAS_MODE_UNSPECIFIED = 0;
+
+  // Try `uris` first, then those the dependency gives.
+  ALIAS_MODE_AUGMENT = 1;
+
+  // Use `uris` only.
+  ALIAS_MODE_REPLACE = 2;
+}
+
+// InstructionStage says when an instruction runs.
+//
+// Reference: RFC 9124 "A Manifest Information Model for Firmware Updates in
+// Internet of Things (IoT) Devices", section 3.16.
+// https://www.rfc-editor.org/rfc/rfc9124.html#section-3.16
+enum InstructionStage {
+  // Not set; refused.
+  INSTRUCTION_STAGE_UNSPECIFIED = 0;
+
+  // Before anything on the device is changed. A failure ends the update.
+  INSTRUCTION_STAGE_BEFORE_INSTALL = 1;
+
+  // After every component was installed.
+  INSTRUCTION_STAGE_AFTER_INSTALL = 2;
+}

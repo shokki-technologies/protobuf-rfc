@@ -109,6 +109,12 @@ marked DONE, which is the convention those files themselves set.
   with a different support burden.
 
 
+## The firmware manifest
+
+`rfc9124/manifest` has its own file, [`decisions-firmware.md`](decisions-firmware.md):
+why the manifest travels as bytes, why its CBOR format is not built, and which
+fields RFC 9124 does not have.
+
 ## The resource-type prefix
 
 `the-protobuf-project.org`, on all nineteen `google.api.resource` declarations
